@@ -118,7 +118,7 @@ class InitCommandTest {
         val cfg = buildConfig(InitAnswers("voyage", "ghp_x", "", "pa-key"))
         assertEquals("ghp_x", cfg.gitToken)
         assertEquals("voyage-code-4", cfg.resolvedEmbeddingProfile(com.hyindex.knowledge.core.db.Corpus.CODE).documentModel)
-        assertEquals("voyage-4-large", cfg.resolvedEmbeddingProfile(com.hyindex.knowledge.core.db.Corpus.DOCS).documentModel)
+        assertEquals("voyage-4", cfg.resolvedEmbeddingProfile(com.hyindex.knowledge.core.db.Corpus.DOCS).documentModel)
         assertEquals("voyage-multimodal-3.5", cfg.resolvedEmbeddingProfile(com.hyindex.knowledge.core.db.Corpus.VISUAL).documentModel)
     }
 

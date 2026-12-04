@@ -317,7 +317,7 @@ internal fun providerDefaults(provider: String, baseUrl: String = ""): ProviderD
             "voyage",
             baseUrl.ifBlank { "https://api.voyageai.com" },
             "voyage-code-4",
-            "voyage-4-large",
+            "voyage-4",
             1024,
             1024,
             "voyage-multimodal-3.5",

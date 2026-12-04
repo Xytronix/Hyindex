@@ -13,8 +13,8 @@
       "provider": "voyage",
       "baseUrl": "https://api.voyageai.com",
       "apiKey": "",
-      "documentModel": "voyage-4-large",
-      "queryModel": "voyage-4-large",
+      "documentModel": "voyage-4",
+      "queryModel": "voyage-4",
       "dimensions": 1024,
       "concurrency": 4
     }
