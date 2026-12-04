@@ -128,4 +128,4 @@ Artifacts are written under each module's `build/libs/`. The optional local embe
 
 ## License
 
-Apache License 2.0. See [LICENSE](LICENSE).
+Apache License 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE). Hyindex is built on code from [Hyve](https://github.com/Hyve-IDE/Hyve), also Apache 2.0.
