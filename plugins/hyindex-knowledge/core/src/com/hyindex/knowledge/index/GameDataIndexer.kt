@@ -18,6 +18,7 @@ import com.hyindex.knowledge.extraction.ManifestParser
 import com.hyindex.knowledge.core.extraction.GameDataType
 import com.hyindex.knowledge.core.search.SystemClassMapping
 import com.hyindex.knowledge.core.source.CanonicalRoots
+import com.hyindex.knowledge.core.index.EmbeddingCacheService
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.*
 
@@ -114,7 +115,11 @@ class GameDataIndexer(private val ctx: IndexContext) {
         ctx.progress.status("Detecting changes...")
         ctx.progress.fraction(0.3)
 
-        val hashMap = allChunks.associate { it.filePath to it.fileHash }
+        // A file can yield several chunks (lang namespaces), so its hash must cover all of them.
+        val hashMap = allChunks.groupBy { it.filePath }.mapValues { (_, chunks) ->
+            chunks.singleOrNull()?.fileHash
+                ?: EmbeddingCacheService.sha256(chunks.joinToString("\n") { "${it.id}=${it.fileHash}" })
+        }
         val changes = hashTracker.computeChangesFromMap(hashMap, "gamedata")
         ctx.log.info("Changes: +${changes.added.size} ~${changes.changed.size} -${changes.deleted.size} =${changes.unchanged.size}")
 
@@ -155,20 +160,13 @@ class GameDataIndexer(private val ctx: IndexContext) {
         ctx.progress.fraction(0.7)
 
         val stalePaths = changes.changed + changes.deleted
-        if (stalePaths.isNotEmpty()) {
-            hashTracker.removeHashes(stalePaths, "gamedata")
-            db.inTransaction { conn ->
-                val ps = conn.prepareStatement("DELETE FROM nodes WHERE owning_file = ? AND corpus = 'gamedata'")
-                for (path in stalePaths) {
-                    ps.setString(1, path)
-                    ps.addBatch()
-                }
-                ps.executeBatch()
-            }
-        }
+        if (stalePaths.isNotEmpty()) hashTracker.removeHashes(stalePaths, "gamedata")
 
         if (chunksToEmbed.isNotEmpty()) {
             db.inTransaction { conn ->
+                // Every chunk is rewritten below, so drop all old rows: a chunk that vanished
+                // from a file that still exists would otherwise survive with a stale chunk_index.
+                conn.prepareStatement("DELETE FROM nodes WHERE corpus = 'gamedata'").use { it.executeUpdate() }
                 val ps = conn.prepareStatement(
                     """INSERT OR REPLACE INTO nodes
                        (id, node_type, display_name, file_path, content, embedding_text, chunk_index, owning_file, corpus, data_type)

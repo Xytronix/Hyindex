@@ -238,4 +238,31 @@ class GameDataIndexerTest {
         assertEquals(3, r2.indexed, "incremental re-index must embed ALL chunks, not just changed; got ${r2.indexed}")
         db.close()
     }
+
+    @Test fun `namespace dropped from a lang file leaves no stale row or duplicate chunk_index`() {
+        val base = Files.createTempDirectory("hyindex-gd-lang").toFile()
+        val cfg = KnowledgeConfig(embeddingProfiles = mapOf("fake" to com.hyindex.knowledge.core.config.EmbeddingProfile("fake", documentModel = "fake")), corpusEmbeddingProfiles = com.hyindex.knowledge.core.db.Corpus.entries.associate { it.id to "fake" }, indexPath = base.absolutePath, activeVersion = "release_0.5.2")
+        val assetsDir = java.io.File(base, "HytaleAssets")
+        val lang = "Common/Languages/en-US/avatar/variants.lang"
+        val langFile = java.io.File(assetsDir, lang).apply { parentFile.mkdirs() }
+        java.io.File(assetsDir, "Server/Item/Items/A.json").apply { parentFile.mkdirs() }.writeText("""{"Id":"A"}""")
+        // Over 50 keys in several namespaces, so the file yields one chunk per namespace.
+        fun keys(ns: String) = (1..30).joinToString("") { "$ns.k$it = V$it\n" }
+        langFile.writeText(keys("earStyle") + keys("earSide") + keys("earShape"))
+        val log = StdoutLogProvider
+        val db = KnowledgeDatabase.forFile(java.io.File(cfg.resolvedIndexPath(), "knowledge.db"), log)
+        val cache = EmbeddingCacheService(EmbeddingCacheDatabase.forFile(java.io.File(base, "embedding-cache.db"), log), log)
+        val ctx = IndexContext(cfg, db, cache, log, NoopProgressReporter, assetsZip = null, gameDataDir = assetsDir)
+        assertTrue(GameDataIndexer(ctx).index().ok)
+
+        // Drop a namespace that is not the file's last one, as Update 8 did to variants.lang.
+        langFile.writeText(keys("earSide") + keys("earShape"))
+        assertTrue(GameDataIndexer(ctx).index().ok)
+
+        val ids = db.query("SELECT id FROM nodes WHERE corpus = 'gamedata' AND owning_file = ?", lang) { it.getString(1) }
+        assertEquals(listOf("gamedata:lang:avatar.variants:earShape", "gamedata:lang:avatar.variants:earSide"), ids.sorted())
+        val (count, distinct) = db.query("SELECT count(*), count(DISTINCT chunk_index) FROM nodes WHERE corpus = 'gamedata'") { it.getInt(1) to it.getInt(2) }.single()
+        assertEquals(count, distinct)
+        db.close()
+    }
 }
